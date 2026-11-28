@@ -3,6 +3,11 @@
 This project contains a browser Sudoku app, the original notebook experiment,
 and a reusable DOcplex MILP solver.
 
+## Project plan
+
+- [Product requirements (PRD)](.scratch/sudoku-web-redesign/spec.md) covers the public Sudoku app redesign.
+- [Ticket index](.scratch/sudoku-web-redesign/map.md#implementation-tickets) lists the implementation tickets and their dependencies.
+
 ## Play Easy in the browser
 
 From the project directory, use Node.js 22.12 or later and run:
