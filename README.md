@@ -1,9 +1,33 @@
 # Sudoku Solver
 
-This project contains the original notebook experiment plus a reusable
-DOcplex MILP solver and a Streamlit frontend.
+This project contains a browser Sudoku app, the original notebook experiment,
+and a reusable DOcplex MILP solver.
 
-## Run the web app
+## Play Easy in the browser
+
+From the project directory, use Node.js 22.12 or later and run:
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run dev -- --host 127.0.0.1
+```
+
+Open the local URL printed by Vite and choose **Easy**. Select a cell and use
+the keypad or keys 1–9. The arrow keys move between cells. Use **Erase**,
+Backspace, or Delete to clear an entry. The starter puzzle includes its verified
+solution, so checking and revealing answers run in the browser.
+
+To run the browser tests from `frontend`:
+
+```powershell
+npx.cmd playwright install chromium
+npm.cmd test
+```
+
+The browser tests build the static app before opening it.
+
+## Run the Streamlit app
 
 From the project directory, activate the existing virtual environment and run:
 
