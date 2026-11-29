@@ -243,6 +243,11 @@ h1 {
   background: #f8e5dc;
 }
 
+.square.conflict[aria-selected="true"] button {
+  background: #f8e5dc;
+  box-shadow: inset 0 0 0 2px #a43e2d;
+}
+
 .square[aria-selected="true"] {
   background: #d7eadc;
 }
