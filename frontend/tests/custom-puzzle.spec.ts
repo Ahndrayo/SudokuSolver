@@ -148,3 +148,143 @@ test('completing a Custom Puzzle wins even when completion differs from first wo
 
   await expect(page.getByRole('status')).toContainText('Puzzle solved.');
 });
+
+test('Check Answer on an ambiguous Custom Puzzle checks feasibility of current entries', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  const twoSolutionClues = [
+    '003456789',
+    '456789123',
+    '789123456',
+    '004365897',
+    '365897214',
+    '897214365',
+    '531642978',
+    '642978531',
+    '978531642',
+  ];
+  await enterBoard(page, twoSolutionClues);
+  await expect(page.getByRole('status')).toContainText('Multiple solutions');
+
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+  await expect(page.getByRole('grid', { name: 'Sudoku board' })).toBeVisible();
+
+  // Enter (1,1)=2, consistent only with the second solution (2,1,1,2)
+  await gameCell(page, 1, 1).click();
+  await page.keyboard.press('2');
+  await page.getByRole('button', { name: 'Check Answer' }).click();
+  await expect(page.getByRole('status')).toContainText(/valid|solvable|on track/i);
+  await expect(gameCell(page, 1, 1)).toHaveText('2');
+
+  // Change to (1,1)=1 and (4,2)=2: no immediate duplicate, but no valid completion
+  await gameCell(page, 1, 1).click();
+  await page.keyboard.press('1');
+  await gameCell(page, 4, 2).click();
+  await page.keyboard.press('2');
+  await page.getByRole('button', { name: 'Check Answer' }).click();
+  await expect(page.getByRole('status')).toContainText(/no valid completion|unsolvable|conflict/i);
+});
+
+test('Reveal on an ambiguous Custom Puzzle preserves compatible entries', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  const twoSolutionClues = [
+    '003456789',
+    '456789123',
+    '789123456',
+    '004365897',
+    '365897214',
+    '897214365',
+    '531642978',
+    '642978531',
+    '978531642',
+  ];
+  await enterBoard(page, twoSolutionClues);
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+  await expect(page.getByRole('grid', { name: 'Sudoku board' })).toBeVisible();
+
+  // Enter (1,1)=2 (compatible with second solution 2,1,1,2)
+  await gameCell(page, 1, 1).click();
+  await page.keyboard.press('2');
+
+  await page.getByRole('button', { name: 'Reveal' }).click();
+  await expect(page.getByRole('status')).toContainText('Solution revealed.');
+  await expect(gameCell(page, 1, 1)).toHaveText('2');
+  await expect(gameCell(page, 1, 2)).toHaveText('1');
+  await expect(gameCell(page, 4, 1)).toHaveText('1');
+  await expect(gameCell(page, 4, 2)).toHaveText('2');
+});
+
+test('Reveal asks before replacing incompatible entries on ambiguous and unique Custom Puzzles', async ({ page }) => {
+  // 1. Ambiguous Custom Puzzle
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  const twoSolutionClues = [
+    '003456789',
+    '456789123',
+    '789123456',
+    '004365897',
+    '365897214',
+    '897214365',
+    '531642978',
+    '642978531',
+    '978531642',
+  ];
+  await enterBoard(page, twoSolutionClues);
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+
+  await gameCell(page, 1, 1).click();
+  await page.keyboard.press('1');
+  await gameCell(page, 4, 2).click();
+  await page.keyboard.press('2');
+
+  // Dismiss confirmation -> entries stay intact
+  const dismissAmbiguous = page.waitForEvent('dialog').then((d) => d.dismiss());
+  await page.getByRole('button', { name: 'Reveal' }).click();
+  await dismissAmbiguous;
+  await expect(gameCell(page, 1, 1)).toHaveText('1');
+  await expect(gameCell(page, 4, 2)).toHaveText('2');
+  await expect(page.getByRole('status')).not.toContainText('Solution revealed.');
+
+  // Accept confirmation -> reveals valid solution to original clues
+  const acceptAmbiguous = page.waitForEvent('dialog').then((d) => d.accept());
+  await page.getByRole('button', { name: 'Reveal' }).click();
+  await acceptAmbiguous;
+  await expect(page.getByRole('status')).toContainText('Solution revealed.');
+
+  // 2. Unique Custom Puzzle (only 1 empty cell: (1,1) must be 1)
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+  const uniqueClues = [
+    '023456789',
+    '456789123',
+    '789123456',
+    '214365897',
+    '365897214',
+    '897214365',
+    '531642978',
+    '642978531',
+    '978531642',
+  ];
+  await enterBoard(page, uniqueClues);
+  await expect(page.getByRole('status')).toContainText('One solution');
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+
+  await gameCell(page, 1, 1).click();
+  await page.keyboard.press('9');
+
+  const dismissUnique = page.waitForEvent('dialog').then((d) => d.dismiss());
+  await page.getByRole('button', { name: 'Reveal' }).click();
+  await dismissUnique;
+  await expect(gameCell(page, 1, 1)).toHaveText('9');
+  await expect(page.getByRole('status')).not.toContainText('Solution revealed.');
+
+  const acceptUnique = page.waitForEvent('dialog').then((d) => d.accept());
+  await page.getByRole('button', { name: 'Reveal' }).click();
+  await acceptUnique;
+  await expect(page.getByRole('status')).toContainText('Solution revealed.');
+  await expect(gameCell(page, 1, 1)).toHaveText('1');
+});
