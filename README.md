@@ -20,8 +20,8 @@ npm.cmd run dev -- --host 127.0.0.1
 
 Open the local URL printed by Vite and choose **Easy**. Select a cell and use
 the keypad or keys 1–9. The arrow keys move between cells. Use **Erase**,
-Backspace, or Delete to clear an entry. The starter puzzle includes its verified
-solution, so checking and revealing answers run in the browser.
+Backspace, or Delete to clear an entry. Each Easy puzzle comes from a verified
+batch and includes its Solution, so checking and revealing run in the browser.
 
 To run the browser tests from `frontend`:
 
@@ -31,6 +31,21 @@ npm.cmd test
 ```
 
 The browser tests build the static app before opening it.
+
+## Generate an Easy batch
+
+With DOcplex and CPLEX available in the project's Python environment, run this
+from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m generate_batch --difficulty Easy --count 3 --seed 7 --output frontend/public/puzzles/easy.json
+```
+
+The initial Easy range is 30–32 Clues, based on the two Easy reference puzzles.
+Every board must have a complete solve path using naked and hidden singles, and
+CPLEX must prove there is exactly one Solution. The ID comes from the Clues, so
+the same board keeps its ID across batches. Omit `--seed` for a fresh batch.
+With the dev server running, reload the browser to load the new batch.
 
 ## Run the Streamlit app
 
@@ -70,8 +85,8 @@ print(generated.grid)
 print(generated.clue_count)
 ```
 
-Difficulty rating will be added separately; minimal clue count does not by
-itself imply a human difficulty level.
+The minimal generator checks whether each Clue is needed for uniqueness. The
+Difficulty Rating depends on the human techniques that solve the puzzle.
 
 While playing, blank cells expose dynamic candidate pencil marks. Candidates
 that conflict with an existing value in the same row, column, or box are
