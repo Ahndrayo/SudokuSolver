@@ -60,7 +60,7 @@
 | --- | --- |
 | [01: Play Easy in the new browser app](issues/01-play-easy-in-browser.md) ([resolved](issues/01-play-easy-in-browser.md#answer)) | None |
 | [02: Generate and certify an Easy batch](issues/02-generate-and-certify-easy.md) | [01](issues/01-play-easy-in-browser.md) |
-| [03: Keep Pencil Marks and board edits reliable](issues/03-pencil-marks-and-board-edits.md) | [01](issues/01-play-easy-in-browser.md) |
+| [03: Keep Pencil Marks and board edits reliable](issues/03-pencil-marks-and-board-edits.md) ([resolved](issues/03-pencil-marks-and-board-edits.md#answer)) | [01](issues/01-play-easy-in-browser.md) |
 | [04: Resume games and avoid repeats](issues/04-resume-games-and-avoid-repeats.md) | [03](issues/03-pencil-marks-and-board-edits.md) |
 | [05: Play a Custom Puzzle without saving](issues/05-play-custom-without-saving.md) | [01](issues/01-play-easy-in-browser.md) |
 | [06: Check and reveal Custom Puzzles with multiple solutions](issues/06-check-and-reveal-ambiguous-custom-puzzles.md) | [05](issues/05-play-custom-without-saving.md) |
