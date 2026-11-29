@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import easyPuzzles from './puzzles/easy.json';
 
-const [easyPuzzle] = easyPuzzles;
-const clueRows = easyPuzzle.clues.map((row) => Array.from(row, Number));
-const clues = clueRows.flat();
-const solution = easyPuzzle.solution.flatMap((row) => Array.from(row, Number));
-const size = clueRows.length;
+type EasyPuzzle = {
+  id: string;
+  difficulty: 'Easy';
+  clues: string[];
+  solution: string[];
+};
+
+const size = 9;
 const digits = Array.from({ length: size }, (_, index) => index + 1);
-const firstEmptyCell = clues.indexOf(0);
-const blankCount = clues.filter((clue) => clue === 0).length;
 const arrowDirections = new Map([
   ['ArrowUp', [-1, 0]],
   ['ArrowDown', [1, 0]],
@@ -16,47 +16,96 @@ const arrowDirections = new Map([
   ['ArrowRight', [0, 1]],
 ]);
 
+function isGrid(value: unknown, rowPattern: RegExp): boolean {
+  return Array.isArray(value) && value.length === size
+    && value.every((row) => typeof row === 'string' && rowPattern.test(row));
+}
+
+function isEasyPuzzle(value: unknown): value is EasyPuzzle {
+  if (!value || typeof value !== 'object') return false;
+  const puzzle = value as Partial<EasyPuzzle>;
+  return typeof puzzle.id === 'string' && puzzle.id.length > 0 && puzzle.difficulty === 'Easy'
+    && isGrid(puzzle.clues, /^[0-9]{9}$/) && isGrid(puzzle.solution, /^[1-9]{9}$/);
+}
+
+async function loadEasyBatch(signal: AbortSignal): Promise<EasyPuzzle[]> {
+  const response = await fetch(`${import.meta.env.BASE_URL}puzzles/easy.json`, { signal });
+  if (!response.ok) throw new Error(`Could not load the Easy batch (${response.status}).`);
+  const batch: unknown = await response.json();
+  if (!Array.isArray(batch) || batch.length === 0 || !batch.every(isEasyPuzzle)
+    || new Set(batch.map((puzzle) => puzzle.id)).size !== batch.length) {
+    throw new Error('Invalid Easy batch.');
+  }
+  return batch;
+}
+
 export function App() {
-  const [playing, setPlaying] = useState(false);
+  const [batch, setBatch] = useState<EasyPuzzle[] | null>(null);
+  const [puzzle, setPuzzle] = useState<EasyPuzzle | null>(null);
+  const previewRows = batch?.[0]?.clues;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadEasyBatch(controller.signal).then(setBatch).catch(() => {
+      if (!controller.signal.aborted) setBatch([]);
+    });
+    return () => controller.abort();
+  }, []);
+
+  function startEasy() {
+    if (batch?.length) setPuzzle(batch[Math.floor(Math.random() * batch.length)]);
+  }
 
   return (
     <>
       <header className="site-header">
         <div className="site-header-inner">
           <span className="wordmark"><span className="brand-mark" aria-hidden="true" />Sudoku</span>
-          {playing && (
-            <button className="home-link" type="button" onClick={() => setPlaying(false)}>
+          {puzzle && (
+            <button className="home-link" type="button" onClick={() => setPuzzle(null)}>
               <span aria-hidden="true">←</span> Home
             </button>
           )}
         </div>
       </header>
 
-      {playing ? <Game /> : (
+      {puzzle ? <Game key={puzzle.id} puzzle={puzzle} /> : (
         <main className="home">
           <div>
             <h1>Choose a difficulty</h1>
             <p className="intro">Fill every row, column, and box with the digits 1–9.</p>
-            <button className="difficulty-card" type="button" onClick={() => setPlaying(true)}>
+            <button className="difficulty-card" type="button" disabled={!batch?.length} onClick={startEasy}>
               Easy <span aria-hidden="true">→</span>
             </button>
+            {!batch?.length && (
+              <p className="load-note" role="status">
+                {batch === null ? 'Loading Easy puzzles…' : 'Easy puzzles couldn’t load. Reload to try again.'}
+              </p>
+            )}
           </div>
-          <div className="preview" aria-hidden="true">
-            {clueRows.map((row, rowIndex) => (
-              <div className="board-row" key={rowIndex}>
-                {row.map((clue, column) => (
-                  <span className="square" key={column}>{clue || ''}</span>
-                ))}
-              </div>
-            ))}
-          </div>
+          {previewRows && (
+            <div className="preview" aria-hidden="true">
+              {previewRows.map((row, rowIndex) => (
+                <div className="board-row" key={rowIndex}>
+                  {Array.from(row, (clue, column) => (
+                    <span className="square" key={column}>{clue === '0' ? '' : clue}</span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </main>
       )}
     </>
   );
 }
 
-function Game() {
+function Game({ puzzle }: { puzzle: EasyPuzzle }) {
+  const clueRows = puzzle.clues.map((row) => Array.from(row, Number));
+  const clues = clueRows.flat();
+  const solution = puzzle.solution.flatMap((row) => Array.from(row, Number));
+  const firstEmptyCell = clues.indexOf(0);
+  const blankCount = clues.filter((clue) => clue === 0).length;
   const [entries, setEntries] = useState(() => clues.map(() => 0));
   const [selected, setSelected] = useState(firstEmptyCell);
   const [checked, setChecked] = useState(false);
@@ -72,7 +121,7 @@ function Game() {
 
   useEffect(() => {
     cellButtons.current[firstEmptyCell]?.focus({ preventScroll: true });
-  }, []);
+  }, [firstEmptyCell]);
 
   function enterDigit(digit: number) {
     if (finished || clues[selected] || entries[selected] === digit) return;
@@ -104,7 +153,7 @@ function Game() {
 
   return (
     <main className="game">
-      <h1>{easyPuzzle.difficulty} Sudoku</h1>
+      <h1>{puzzle.difficulty} Sudoku</h1>
       <div className="game-layout" onKeyDown={handleGameKey}>
         <div className="board" role="grid" aria-label="Sudoku board">
           {clueRows.map((row, rowIndex) => (

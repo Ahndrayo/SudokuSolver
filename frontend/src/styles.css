@@ -128,8 +128,18 @@ h1 {
   box-shadow: 0 4px 0 #133d31;
 }
 
-.difficulty-card:hover {
+.difficulty-card:enabled:hover {
   background: #1d4e3e;
+}
+
+.difficulty-card:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
+.load-note {
+  margin-top: 1rem;
+  color: var(--muted);
 }
 
 .difficulty-card span {
