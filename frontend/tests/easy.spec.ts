@@ -176,3 +176,16 @@ test('conflicts, related cells, and remaining digit counts update after a placem
   await expect(cell(page, 1, 3)).toHaveAccessibleName('Row 1, column 3, pencil marks 4');
   await expect(page.getByLabel('Remaining digit counts').locator('span').nth(6)).toContainText('7');
 });
+
+test('Reveal clears conflict highlights and remaining counts even after conflicting entries', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Easy', exact: true }).click();
+  await cell(page, 1, 4).click();
+  await page.getByRole('button', { name: '7', exact: true }).click();
+  await expect(cell(page, 1, 4)).toHaveAttribute('aria-invalid', 'true');
+
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+
+  await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(page.getByLabel('Remaining digit counts').getByText('7 0')).toBeVisible();
+});

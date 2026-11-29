@@ -18,7 +18,7 @@ const arrowDirections = new Map([
 
 type BoardState = { entries: number[]; marks: number[][] };
 
-function isRelatedCell(first: number, second: number) {
+function isSameRowOrColumn(first: number, second: number) {
   return Math.floor(first / size) === Math.floor(second / size)
     || first % size === second % size;
 }
@@ -30,7 +30,7 @@ function isInSameBox(first: number, second: number) {
 
 function hasConflict(index: number, value: number, values: number[]) {
   return value > 0 && values.some((other, otherIndex) => otherIndex !== index
-    && other === value && (isRelatedCell(index, otherIndex) || isInSameBox(index, otherIndex)));
+    && other === value && (isSameRowOrColumn(index, otherIndex) || isInSameBox(index, otherIndex)));
 }
 
 export function App() {
@@ -86,6 +86,7 @@ function Game() {
   const cellButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const { entries, marks } = boardState;
   const currentValues = clues.map((clue, index) => clue || entries[index]);
+  const displayedValues = revealed ? solution : currentValues;
   const results = entries.map((entry, index) => entry ? (entry === solution[index] ? 'correct' : 'incorrect') : undefined);
   const correct = results.filter((result) => result === 'correct').length;
   const incorrect = results.filter((result) => result === 'incorrect').length;
@@ -101,6 +102,7 @@ function Game() {
   function enterDigit(digit: number) {
     if (finished || clues[selected]) return;
     if (pencilMode && digit) {
+      if (entries[selected]) return;
       const nextMarks = marks[selected].includes(digit)
         ? marks[selected].filter((mark) => mark !== digit)
         : [...marks[selected], digit].sort();
@@ -173,12 +175,12 @@ function Game() {
                 const label = clue ? `clue ${clue}` : revealed ? `solution digit ${value}` : entry ? `entry ${entry}` : cellMarks.length ? `pencil marks ${cellMarks.join(', ')}` : 'empty';
                 const contents = label;
                 const result = !finished && checked ? results[index] : undefined;
-                const conflict = hasConflict(index, value, currentValues);
-                const selectedValue = clues[selected] || entries[selected];
+                const conflict = !revealed && hasConflict(index, value, displayedValues);
+                const selectedValue = displayedValues[selected];
                 const sameDigit = selected !== index && selectedValue === value && Boolean(value);
 
                 return (
-                  <div className={`square${isRelatedCell(selected, index) ? ' related' : ''}${conflict ? ' conflict' : ''}${sameDigit ? ' same-digit' : ''}`} role="gridcell" aria-selected={index === selected} aria-readonly={finished || Boolean(clue)} key={column}>
+                  <div className={`square${isSameRowOrColumn(selected, index) ? ' related' : ''}${conflict ? ' conflict' : ''}${sameDigit ? ' same-digit' : ''}`} role="gridcell" aria-selected={index === selected} aria-readonly={finished || Boolean(clue)} key={column}>
                     <button
                       className={clue ? 'clue' : 'entry'}
                       type="button"
@@ -219,7 +221,7 @@ function Game() {
           </div>
           <div className="remaining-digits" aria-label="Remaining digit counts">
             {digits.map((digit) => {
-              const remaining = Math.max(0, size - clues.filter((value) => value === digit).length - entries.filter((value) => value === digit).length);
+              const remaining = Math.max(0, size - displayedValues.filter((value) => value === digit).length);
               return <span className={remaining === 0 ? 'complete' : ''} key={digit}><b>{digit}</b> <span>{remaining}</span></span>;
             })}
           </div>
