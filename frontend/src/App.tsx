@@ -57,11 +57,19 @@ export function App() {
 }
 
 function Game() {
-  const [entries, setEntries] = useState(() => clues.map(() => 0));
+  type BoardState = { entries: number[]; marks: number[][] };
+  const [boardState, setBoardState] = useState<BoardState>(() => ({
+    entries: clues.map(() => 0), marks: clues.map(() => []),
+  }));
+  const [past, setPast] = useState<BoardState[]>([]);
+  const [future, setFuture] = useState<BoardState[]>([]);
   const [selected, setSelected] = useState(firstEmptyCell);
   const [checked, setChecked] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [pencilMode, setPencilMode] = useState(false);
   const cellButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const { entries, marks } = boardState;
+  const currentValues = clues.map((clue, index) => clue || entries[index]);
   const results = entries.map((entry, index) => entry ? (entry === solution[index] ? 'correct' : 'incorrect') : undefined);
   const correct = results.filter((result) => result === 'correct').length;
   const incorrect = results.filter((result) => result === 'incorrect').length;
@@ -75,8 +83,40 @@ function Game() {
   }, []);
 
   function enterDigit(digit: number) {
-    if (finished || clues[selected] || entries[selected] === digit) return;
-    setEntries((current) => current.map((entry, index) => index === selected ? digit : entry));
+    if (finished || clues[selected]) return;
+    if (pencilMode && digit) {
+      const nextMarks = marks[selected].includes(digit)
+        ? marks[selected].filter((mark) => mark !== digit)
+        : [...marks[selected], digit].sort();
+      saveBoard({ ...boardState, marks: marks.map((cell, index) => index === selected ? nextMarks : cell) });
+      return;
+    }
+    if (entries[selected] === digit) return;
+    saveBoard({ ...boardState, entries: entries.map((entry, index) => index === selected ? digit : entry) });
+    setChecked(false);
+  }
+
+  function saveBoard(next: BoardState) {
+    setPast((history) => [...history, boardState]);
+    setFuture([]);
+    setBoardState(next);
+  }
+
+  function undo() {
+    const previous = past.at(-1);
+    if (!previous) return;
+    setFuture((history) => [boardState, ...history]);
+    setBoardState(previous);
+    setPast((history) => history.slice(0, -1));
+    setChecked(false);
+  }
+
+  function redo() {
+    const next = future[0];
+    if (!next) return;
+    setPast((history) => [...history, boardState]);
+    setBoardState(next);
+    setFuture((history) => history.slice(1));
     setChecked(false);
   }
 
@@ -113,23 +153,29 @@ function Game() {
                 const index = rowIndex * size + column;
                 const entry = entries[index];
                 const value = clue || (revealed ? solution[index] : entry);
-                const label = clue ? 'clue' : revealed ? 'solution digit' : 'entry';
-                const contents = value ? `${label} ${value}` : 'empty';
+                const cellMarks = marks[index];
+                const label = clue ? `clue ${clue}` : revealed ? `solution digit ${value}` : entry ? `entry ${entry}` : cellMarks.length ? `pencil marks ${cellMarks.join(', ')}` : 'empty';
+                const contents = label;
                 const result = !finished && checked ? results[index] : undefined;
+                const conflict = Boolean(value) && currentValues.some((other, otherIndex) => otherIndex !== index && other === value && (Math.floor(otherIndex / size) === rowIndex || otherIndex % size === column || Math.floor(Math.floor(otherIndex / size) / 3) === Math.floor(rowIndex / 3) && Math.floor((otherIndex % size) / 3) === Math.floor(column / 3)));
+                const selectedValue = clues[selected] || entries[selected];
+                const sameDigit = selected !== index && selectedValue === value && Boolean(value);
 
                 return (
-                  <div className="square" role="gridcell" aria-selected={index === selected} aria-readonly={finished || Boolean(clue)} key={column}>
+                  <div className={`square${Math.floor(selected / size) === rowIndex || selected % size === column ? ' related' : ''}${conflict ? ' conflict' : ''}${sameDigit ? ' same-digit' : ''}`} role="gridcell" aria-selected={index === selected} aria-readonly={finished || Boolean(clue)} key={column}>
                     <button
                       className={clue ? 'clue' : 'entry'}
                       type="button"
                       tabIndex={index === selected ? 0 : -1}
                       data-check={result}
+                      aria-invalid={conflict || undefined}
                       ref={(button) => { cellButtons.current[index] = button; }}
                       aria-label={`Row ${rowIndex + 1}, column ${column + 1}, ${contents}${result ? `, ${result}` : ''}`}
                       onClick={() => setSelected(index)}
                       onFocus={() => setSelected(index)}
                     >
                       {value || ''}
+                      {!value && !revealed && cellMarks.length > 0 && <span className="pencil-marks" aria-hidden="true">{cellMarks.join(' ')}</span>}
                     </button>
                   </div>
                 );
@@ -145,10 +191,21 @@ function Game() {
               <button key={digit} type="button" disabled={finished} onClick={() => enterDigit(digit)}>{digit}</button>
             ))}
           </div>
+          <div className="board-tools">
+            <button type="button" aria-pressed={pencilMode} disabled={finished} onClick={() => setPencilMode((mode) => !mode)}>Pencil Mode</button>
+            <button type="button" disabled={!past.length || finished} onClick={undo}>Undo</button>
+            <button type="button" disabled={!future.length || finished} onClick={redo}>Redo</button>
+          </div>
           <div className="game-actions">
             <button type="button" disabled={finished} onClick={() => enterDigit(0)}>Erase</button>
             <button className="check-button" type="button" disabled={finished} onClick={() => setChecked(true)}>Check Answer</button>
             <button className="reveal-button" type="button" disabled={finished} onClick={() => setRevealed(true)}>Reveal</button>
+          </div>
+          <div className="remaining-digits" aria-label="Remaining digit counts">
+            {digits.map((digit) => {
+              const remaining = Math.max(0, size - clues.filter((value) => value === digit).length - entries.filter((value) => value === digit).length);
+              return <span className={remaining === 0 ? 'complete' : ''} key={digit}><b>{digit}</b> <span>{remaining}</span></span>;
+            })}
           </div>
           <p className="feedback" role="status">{feedback}</p>
         </section>
