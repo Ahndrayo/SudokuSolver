@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test';
+
+function cell(page: Page, row: number, col: number) {
+  return page.getByRole('gridcell', { name: `Row ${row} Column ${col}` });
+}
+
+function gameCell(page: Page, row: number, col: number) {
+  return page.getByRole('grid', { name: 'Sudoku board' })
+    .getByRole('button', { name: new RegExp(`^Row ${row}, column ${col}, `) });
+}
+
+async function enterBoard(page: Page, rows: string[]) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const ch = rows[r][c];
+      if (ch !== '0' && ch !== '.') {
+        await cell(page, r + 1, c + 1).click();
+        await page.keyboard.press(ch);
+      }
+    }
+  }
+}
+
+test('a player reaches Custom Puzzle from home and sees immediate duplicate highlights', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  await expect(page.getByRole('grid', { name: 'Custom Sudoku board' })).toBeVisible();
+
+  await cell(page, 1, 1).click();
+  await page.keyboard.press('5');
+  await cell(page, 1, 2).click();
+  await page.keyboard.press('5');
+
+  await expect(cell(page, 1, 1)).toHaveAttribute('data-conflict', 'true');
+  await expect(cell(page, 1, 2)).toHaveAttribute('data-conflict', 'true');
+  await expect(page.getByRole('status')).toContainText('No solution');
+});
+
+test('repeatable boards produce No solution, One solution, and Multiple solutions', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  // Empty board -> Multiple solutions
+  await expect(page.getByRole('status')).toContainText('Multiple solutions');
+
+  // Unsolvable board with no immediate duplicates:
+  // Row 1 has 1..8 in cols 1..8, and col 9 has 9 in row 2, leaving no valid digit for (1,9)
+  await cell(page, 1, 1).click();
+  for (let c = 1; c <= 8; c++) {
+    await cell(page, 1, c).click();
+    await page.keyboard.press(String(c));
+  }
+  await cell(page, 2, 9).click();
+  await page.keyboard.press('9');
+
+  await expect(cell(page, 1, 1)).not.toHaveAttribute('data-conflict', 'true');
+  await expect(page.getByRole('status')).toContainText('No solution');
+
+  // Clear and enter a valid unique-solution puzzle
+  await page.getByRole('button', { name: 'Clear Board' }).click();
+  await expect(page.getByRole('status')).toContainText('Multiple solutions');
+
+  const uniqueClues = [
+    '530070000',
+    '600195000',
+    '098000060',
+    '800060003',
+    '400803001',
+    '700020006',
+    '060000280',
+    '000419005',
+    '000080079',
+  ];
+  await enterBoard(page, uniqueClues);
+  await expect(page.getByRole('status')).toContainText('One solution');
+});
+
+test('Play Without Saving keeps unsolvable board editable and starts solvable board with fixed clues', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  // Make board unsolvable via duplicate
+  await cell(page, 1, 1).click();
+  await page.keyboard.press('1');
+  await cell(page, 1, 2).click();
+  await page.keyboard.press('1');
+
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+  // Still in editor
+  await expect(page.getByRole('grid', { name: 'Custom Sudoku board' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('No solution');
+
+  // Fix duplicate so board has multiple solutions
+  await cell(page, 1, 2).click();
+  await page.keyboard.press('2');
+  await expect(page.getByRole('status')).toContainText('Multiple solutions');
+
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+  await expect(page.getByRole('grid', { name: 'Sudoku board' })).toBeVisible();
+
+  // Submitted clues are fixed
+  await gameCell(page, 1, 1).click();
+  await page.keyboard.press('9');
+  await expect(gameCell(page, 1, 1)).toHaveText('1');
+
+  // Empty cell is editable
+  await gameCell(page, 1, 3).click();
+  await page.keyboard.press('3');
+  await expect(gameCell(page, 1, 3)).toHaveText('3');
+});
+
+test('completing a Custom Puzzle wins even when completion differs from first worker solution', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  // Leave only (1,1) and (1,2) empty in row 1? No, leave a 2-solution puzzle:
+  // Classic 2-solution board: almost full, swapping 1 and 2 in two rows/cols
+  const twoSolutionClues = [
+    '003456789',
+    '456789123',
+    '789123456',
+    '004365897',
+    '365897214',
+    '897214365',
+    '531642978',
+    '642978531',
+    '978531642',
+  ];
+  // Wait: in row 1: 1,2 missing. In row 4: 1,2 missing.
+  // Col 1 has 4,7,3,8,5,6,9 (missing 1,2). Col 2 has 5,8,6,9,3,4,7 (missing 1,2).
+  // So (1,1)=1,(1,2)=2,(4,1)=2,(4,2)=1 OR (1,1)=2,(1,2)=1,(4,1)=1,(4,2)=2!
+  await enterBoard(page, twoSolutionClues);
+  await expect(page.getByRole('status')).toContainText('Multiple solutions');
+
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+  await expect(page.getByRole('grid', { name: 'Sudoku board' })).toBeVisible();
+
+  // Fill the second solution (2, 1, 1, 2) instead of the first (1, 2, 2, 1)
+  await gameCell(page, 1, 1).click();
+  await page.keyboard.press('2');
+  await gameCell(page, 1, 2).click();
+  await page.keyboard.press('1');
+  await gameCell(page, 4, 1).click();
+  await page.keyboard.press('1');
+  await gameCell(page, 4, 2).click();
+  await page.keyboard.press('2');
+
+  await expect(page.getByRole('status')).toContainText('Puzzle solved.');
+});

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import easyPuzzles from './puzzles/easy.json';
+import { CustomEditor } from './CustomEditor';
+import { isValidCompletedBoard } from './solver';
 import {
   formatElapsedTime,
   loadGameInProgress,
@@ -49,6 +51,7 @@ function hasGameProgress(game: GameInProgress | null): boolean {
 
 export function App() {
   const [activeGame, setActiveGame] = useState<GameInProgress | null>(null);
+  const [customMode, setCustomMode] = useState(false);
   const [savedGame, setSavedGame] = useState<GameInProgress | null>(() => loadGameInProgress());
   const [pendingDifficulty, setPendingDifficulty] = useState<string | null>(null);
 
@@ -88,9 +91,29 @@ export function App() {
     setActiveGame(latest);
   }
 
+  function startCustomGame(clues: number[], solution: number[]) {
+    const toRows = (arr: number[]) =>
+      Array.from({ length: size }, (_, r) => arr.slice(r * size, (r + 1) * size).join(''));
+    const puzzle: Puzzle = {
+      id: `custom-${Date.now()}`,
+      difficulty: 'Custom',
+      clues: toRows(clues),
+      solution: toRows(solution),
+    };
+    const freshGame: GameInProgress = {
+      puzzle,
+      entries: clues.map(() => 0),
+      marks: clues.map(() => []),
+      elapsedSeconds: 0,
+    };
+    setCustomMode(false);
+    setActiveGame(freshGame);
+  }
+
   function goHome() {
     setSavedGame(loadGameInProgress());
     setActiveGame(null);
+    setCustomMode(false);
   }
 
   return (
@@ -98,7 +121,7 @@ export function App() {
       <header className="site-header">
         <div className="site-header-inner">
           <span className="wordmark"><span className="brand-mark" aria-hidden="true" />Sudoku</span>
-          {activeGame && (
+          {(activeGame || customMode) && (
             <button className="home-link" type="button" onClick={goHome}>
               <span aria-hidden="true">←</span> Home
             </button>
@@ -108,6 +131,8 @@ export function App() {
 
       {activeGame ? (
         <Game key={activeGame.puzzle.id + ':' + activeGame.elapsedSeconds} initialGame={activeGame} />
+      ) : customMode ? (
+        <CustomEditor onPlay={startCustomGame} />
       ) : (
         <main className="home">
           <div>
@@ -120,6 +145,9 @@ export function App() {
             )}
             <button className="difficulty-card" type="button" onClick={() => requestNewGame('Easy')}>
               Easy <span aria-hidden="true">→</span>
+            </button>
+            <button className="difficulty-card" type="button" onClick={() => setCustomMode(true)}>
+              Custom Puzzle <span aria-hidden="true">→</span>
             </button>
           </div>
           {pendingDifficulty && (
@@ -175,7 +203,10 @@ function Game({ initialGame }: { initialGame: GameInProgress }) {
   const results = entries.map((entry, index) => entry ? (entry === solution[index] ? 'correct' : 'incorrect') : undefined);
   const correct = results.filter((result) => result === 'correct').length;
   const incorrect = results.filter((result) => result === 'incorrect').length;
-  const solved = correct === blankCount;
+  const isCustom = puzzle.difficulty === 'Custom';
+  const solved = isCustom
+    ? isValidCompletedBoard(currentValues, clues)
+    : correct === blankCount;
   const finished = revealed || solved;
   const checkMessage = `${correct} correct, ${incorrect} incorrect, ${blankCount - correct - incorrect} empty.`;
   const feedback = revealed ? 'Solution revealed.' : solved ? 'Puzzle solved.' : checked ? checkMessage : '';
