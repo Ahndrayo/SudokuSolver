@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import easyPuzzles from './puzzles/easy.json';
 import { CustomEditor } from './CustomEditor';
+import type { SolverWorkerRequest, SolverWorkerResponse } from './customSolver.worker';
 import { isValidCompletedBoard } from './solver';
 import {
   formatElapsedTime,
@@ -194,12 +195,18 @@ function Game({ initialGame }: { initialGame: GameInProgress }) {
   const [future, setFuture] = useState<BoardState[]>([]);
   const [selected, setSelected] = useState(firstEmptyCell);
   const [checked, setChecked] = useState(false);
+  const [customCheckFeedback, setCustomCheckFeedback] = useState('');
   const [revealed, setRevealed] = useState(false);
+  const [revealedSolution, setRevealedSolution] = useState<number[] | null>(null);
   const [pencilMode, setPencilMode] = useState(false);
   const cellButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const solverWorkerRef = useRef<Worker | null>(null);
+  const solverRequestIdRef = useRef(0);
+  const pendingActionRef = useRef<'check' | 'reveal' | null>(null);
   const { entries, marks } = boardState;
+  const activeSolution = revealedSolution ?? solution;
   const currentValues = clues.map((clue, index) => clue || entries[index]);
-  const displayedValues = revealed ? solution : currentValues;
+  const displayedValues = revealed ? activeSolution : currentValues;
   const results = entries.map((entry, index) => entry ? (entry === solution[index] ? 'correct' : 'incorrect') : undefined);
   const correct = results.filter((result) => result === 'correct').length;
   const incorrect = results.filter((result) => result === 'incorrect').length;
@@ -209,11 +216,48 @@ function Game({ initialGame }: { initialGame: GameInProgress }) {
     : correct === blankCount;
   const finished = revealed || solved;
   const checkMessage = `${correct} correct, ${incorrect} incorrect, ${blankCount - correct - incorrect} empty.`;
-  const feedback = revealed ? 'Solution revealed.' : solved ? 'Puzzle solved.' : checked ? checkMessage : '';
+  const feedback = revealed ? 'Solution revealed.' : solved ? 'Puzzle solved.' : isCustom ? customCheckFeedback : checked ? checkMessage : '';
 
   useEffect(() => {
     cellButtons.current[firstEmptyCell]?.focus({ preventScroll: true });
   }, [firstEmptyCell]);
+
+  useEffect(() => {
+    if (!isCustom) return;
+    const worker = new Worker(new URL('./customSolver.worker.ts', import.meta.url), { type: 'module' });
+    solverWorkerRef.current = worker;
+    worker.onmessage = (event: MessageEvent<SolverWorkerResponse>) => {
+      const { requestId, status, solution: workerSolution } = event.data;
+      if (requestId !== solverRequestIdRef.current) return;
+      const action = pendingActionRef.current;
+      pendingActionRef.current = null;
+      if (action === 'reveal') {
+        if (status !== 'none' && workerSolution) {
+          setRevealedSolution(workerSolution);
+          setRevealed(true);
+        } else if (window.confirm('Your current entries cannot be completed. Replace them with a valid solution to the original clues?')) {
+          setRevealedSolution(solution);
+          setRevealed(true);
+        }
+        return;
+      }
+      if (status === 'none') {
+        setCustomCheckFeedback('No valid completion from current entries.');
+      } else {
+        setCustomCheckFeedback('Valid so far — current entries admit a valid completion.');
+      }
+    };
+    return () => {
+      worker.terminate();
+      solverWorkerRef.current = null;
+    };
+  }, [isCustom]);
+
+  useEffect(() => {
+    solverRequestIdRef.current += 1;
+    pendingActionRef.current = null;
+    setCustomCheckFeedback('');
+  }, [boardState.entries]);
 
   useEffect(() => {
     saveGameInProgress({
@@ -306,7 +350,7 @@ function Game({ initialGame }: { initialGame: GameInProgress }) {
               {row.map((clue, column) => {
                 const index = rowIndex * size + column;
                 const entry = entries[index];
-                const value = clue || (revealed ? solution[index] : entry);
+                const value = clue || (revealed ? activeSolution[index] : entry);
                 const cellMarks = marks[index];
                 const label = clue ? `clue ${clue}` : revealed ? `solution digit ${value}` : entry ? `entry ${entry}` : cellMarks.length ? `pencil marks ${cellMarks.join(', ')}` : 'empty';
                 const contents = label;
@@ -352,8 +396,40 @@ function Game({ initialGame }: { initialGame: GameInProgress }) {
           </div>
           <div className="game-actions">
             <button type="button" disabled={finished} onClick={() => enterDigit(0)}>Erase</button>
-            <button className="check-button" type="button" disabled={finished} onClick={() => setChecked(true)}>Check Answer</button>
-            <button className="reveal-button" type="button" disabled={finished} onClick={() => setRevealed(true)}>Reveal</button>
+            <button
+              className="check-button"
+              type="button"
+              disabled={finished}
+              onClick={() => {
+                if (!isCustom) {
+                  setChecked(true);
+                  return;
+                }
+                const requestId = ++solverRequestIdRef.current;
+                pendingActionRef.current = 'check';
+                const req: SolverWorkerRequest = { requestId, clues: currentValues };
+                solverWorkerRef.current?.postMessage(req);
+              }}
+            >
+              Check Answer
+            </button>
+            <button
+              className="reveal-button"
+              type="button"
+              disabled={finished}
+              onClick={() => {
+                if (!isCustom) {
+                  setRevealed(true);
+                  return;
+                }
+                const requestId = ++solverRequestIdRef.current;
+                pendingActionRef.current = 'reveal';
+                const req: SolverWorkerRequest = { requestId, clues: currentValues };
+                solverWorkerRef.current?.postMessage(req);
+              }}
+            >
+              Reveal
+            </button>
           </div>
           <div className="remaining-digits" aria-label="Remaining digit counts">
             {digits.map((digit) => {
