@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import easyPuzzles from './puzzles/easy.json';
+import {
+  formatElapsedTime,
+  loadGameInProgress,
+  loadPuzzleHistory,
+  recordOpenedPuzzle,
+  saveGameInProgress,
+  savePuzzleHistory,
+  selectPuzzleFromPool,
+  type GameInProgress,
+  type Puzzle,
+} from './storage';
 
-const [easyPuzzle] = easyPuzzles;
-const clueRows = easyPuzzle.clues.map((row) => Array.from(row, Number));
-const clues = clueRows.flat();
-const solution = easyPuzzle.solution.flatMap((row) => Array.from(row, Number));
-const size = clueRows.length;
+const [previewPuzzle] = easyPuzzles;
+const previewClueRows = previewPuzzle.clues.map((row) => Array.from(row, Number));
+const size = previewClueRows.length;
 const digits = Array.from({ length: size }, (_, index) => index + 1);
-const firstEmptyCell = clues.indexOf(0);
-const blankCount = clues.filter((clue) => clue === 0).length;
 const arrowDirections = new Map([
   ['ArrowUp', [-1, 0]],
   ['ArrowDown', [1, 0]],
@@ -33,33 +40,102 @@ function hasConflict(index: number, value: number, values: number[]) {
     && other === value && (isSameRowOrColumn(index, otherIndex) || isInSameBox(index, otherIndex)));
 }
 
+function hasGameProgress(game: GameInProgress | null): boolean {
+  if (!game) return false;
+  return game.elapsedSeconds > 0
+    || game.entries.some((entry) => entry > 0)
+    || game.marks.some((cellMarks) => cellMarks.length > 0);
+}
+
 export function App() {
-  const [playing, setPlaying] = useState(false);
+  const [activeGame, setActiveGame] = useState<GameInProgress | null>(null);
+  const [savedGame, setSavedGame] = useState<GameInProgress | null>(() => loadGameInProgress());
+  const [pendingDifficulty, setPendingDifficulty] = useState<string | null>(null);
+
+  function requestNewGame(difficulty: string) {
+    if (hasGameProgress(savedGame)) {
+      setPendingDifficulty(difficulty);
+      return;
+    }
+    startNewGame(difficulty);
+  }
+
+  function startNewGame(difficulty: string) {
+    setPendingDifficulty(null);
+    const history = loadPuzzleHistory();
+    const puzzle = selectPuzzleFromPool(easyPuzzles as Puzzle[], difficulty, history);
+    if (!puzzle) return;
+
+    const nextHistory = recordOpenedPuzzle(difficulty, puzzle.id, history);
+    savePuzzleHistory(nextHistory);
+
+    const clues = puzzle.clues.flatMap((row) => Array.from(row, Number));
+    const freshGame: GameInProgress = {
+      puzzle,
+      entries: clues.map(() => 0),
+      marks: clues.map(() => []),
+      elapsedSeconds: 0,
+    };
+    saveGameInProgress(freshGame);
+    setSavedGame(freshGame);
+    setActiveGame(freshGame);
+  }
+
+  function resumeSavedGame() {
+    const latest = loadGameInProgress();
+    if (!latest) return;
+    setSavedGame(latest);
+    setActiveGame(latest);
+  }
+
+  function goHome() {
+    setSavedGame(loadGameInProgress());
+    setActiveGame(null);
+  }
 
   return (
     <>
       <header className="site-header">
         <div className="site-header-inner">
           <span className="wordmark"><span className="brand-mark" aria-hidden="true" />Sudoku</span>
-          {playing && (
-            <button className="home-link" type="button" onClick={() => setPlaying(false)}>
+          {activeGame && (
+            <button className="home-link" type="button" onClick={goHome}>
               <span aria-hidden="true">←</span> Home
             </button>
           )}
         </div>
       </header>
 
-      {playing ? <Game /> : (
+      {activeGame ? (
+        <Game key={activeGame.puzzle.id + ':' + activeGame.elapsedSeconds} initialGame={activeGame} />
+      ) : (
         <main className="home">
           <div>
             <h1>Choose a difficulty</h1>
             <p className="intro">Fill every row, column, and box with the digits 1–9.</p>
-            <button className="difficulty-card" type="button" onClick={() => setPlaying(true)}>
+            {savedGame && (
+              <button className="difficulty-card" type="button" onClick={resumeSavedGame}>
+                Resume Game <span aria-hidden="true">→</span>
+              </button>
+            )}
+            <button className="difficulty-card" type="button" onClick={() => requestNewGame('Easy')}>
               Easy <span aria-hidden="true">→</span>
             </button>
           </div>
+          {pendingDifficulty && (
+            <div className="confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+              <div className="confirm-dialog">
+                <h2 id="confirm-title">Replace game in progress?</h2>
+                <p>Starting a new {pendingDifficulty} game will replace your current saved game.</p>
+                <div className="confirm-actions">
+                  <button type="button" onClick={() => setPendingDifficulty(null)}>Cancel</button>
+                  <button type="button" onClick={() => startNewGame(pendingDifficulty)}>Start New Game</button>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="preview" aria-hidden="true">
-            {clueRows.map((row, rowIndex) => (
+            {previewClueRows.map((row, rowIndex) => (
               <div className="board-row" key={rowIndex}>
                 {row.map((clue, column) => (
                   <span className="square" key={column}>{clue || ''}</span>
@@ -73,10 +149,19 @@ export function App() {
   );
 }
 
-function Game() {
+function Game({ initialGame }: { initialGame: GameInProgress }) {
+  const { puzzle } = initialGame;
+  const clueRows = puzzle.clues.map((row) => Array.from(row, Number));
+  const clues = clueRows.flat();
+  const solution = puzzle.solution.flatMap((row) => Array.from(row, Number));
+  const firstEmptyCell = clues.indexOf(0);
+  const blankCount = clues.filter((clue) => clue === 0).length;
+
   const [boardState, setBoardState] = useState<BoardState>(() => ({
-    entries: clues.map(() => 0), marks: clues.map(() => []),
+    entries: initialGame.entries,
+    marks: initialGame.marks,
   }));
+  const [elapsedSeconds, setElapsedSeconds] = useState(initialGame.elapsedSeconds);
   const [past, setPast] = useState<BoardState[]>([]);
   const [future, setFuture] = useState<BoardState[]>([]);
   const [selected, setSelected] = useState(firstEmptyCell);
@@ -97,7 +182,24 @@ function Game() {
 
   useEffect(() => {
     cellButtons.current[firstEmptyCell]?.focus({ preventScroll: true });
-  }, []);
+  }, [firstEmptyCell]);
+
+  useEffect(() => {
+    saveGameInProgress({
+      puzzle,
+      entries: boardState.entries,
+      marks: boardState.marks,
+      elapsedSeconds,
+    });
+  }, [puzzle, boardState, elapsedSeconds]);
+
+  useEffect(() => {
+    if (finished) return;
+    const interval = window.setInterval(() => {
+      setElapsedSeconds((seconds) => seconds + 1);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [finished]);
 
   function enterDigit(digit: number) {
     if (finished || clues[selected]) return;
@@ -162,7 +264,10 @@ function Game() {
 
   return (
     <main className="game">
-      <h1>{easyPuzzle.difficulty} Sudoku</h1>
+      <div className="game-header">
+        <h1>{puzzle.difficulty} Sudoku</h1>
+        <p className="timer" aria-label="Elapsed time">{formatElapsedTime(elapsedSeconds)}</p>
+      </div>
       <div className="game-layout" onKeyDown={handleGameKey}>
         <div className="board" role="grid" aria-label="Sudoku board">
           {clueRows.map((row, rowIndex) => (
