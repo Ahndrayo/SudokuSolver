@@ -230,6 +230,33 @@ h1 {
   color: #315f8b;
 }
 
+.square.related {
+  background: #eef1e8;
+}
+
+.square.same-digit {
+  background: #dce9dd;
+}
+
+.square.conflict button {
+  color: #a43e2d;
+  background: #f8e5dc;
+}
+
+.square[aria-selected="true"] {
+  background: #d7eadc;
+}
+
+.pencil-marks {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #506b5c;
+  font: 500 clamp(.45rem, 1.65vw, .68rem) / 1.2 system-ui, sans-serif;
+  letter-spacing: .05em;
+}
+
 .square[aria-selected="true"] button {
   background: #d7eadc;
   box-shadow: inset 0 0 0 2px #2d7459;
@@ -280,6 +307,40 @@ h1 {
 .keypad, .game-actions {
   display: grid;
   gap: .5rem;
+}
+
+.board-tools {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.board-tools button {
+  min-height: 2.8rem;
+  border: 1px solid #bacabc;
+  border-radius: .45rem;
+  background: #edf2e9;
+  font-weight: 600;
+}
+
+.board-tools button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #dce9dd;
+}
+
+.remaining-digits {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: .2rem;
+  margin-top: 1rem;
+  color: var(--muted);
+  text-align: center;
+  font-size: .8rem;
+}
+
+.remaining-digits span.complete {
+  opacity: .45;
 }
 
 .keypad {
