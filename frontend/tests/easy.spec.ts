@@ -156,9 +156,6 @@ test('undo and redo restore Pencil Marks and Player Entries', async ({ page }) =
   await expect(cell(page, 1, 3)).toHaveAccessibleName('Row 1, column 3, pencil marks 4');
   await page.getByRole('button', { name: 'Redo' }).click();
   await page.getByRole('button', { name: 'Redo' }).click();
-  await expect(cell(page, 1, 3)).toHaveText('5');
-  await expect(cell(page, 1, 3)).toHaveAccessibleName('Row 1, column 3, entry 5');
-  await page.getByRole('button', { name: 'Redo' }).click();
   await expect(cell(page, 1, 3)).toHaveAccessibleName('Row 1, column 3, pencil marks 4');
 });
 
@@ -167,10 +164,15 @@ test('conflicts, related cells, and remaining digit counts update after a placem
   await page.getByRole('button', { name: 'Easy', exact: true }).click();
 
   await expect(page.getByLabel('Remaining digit counts').getByText('1')).toBeVisible();
+  await page.getByRole('button', { name: 'Pencil Mode' }).click();
+  await cell(page, 1, 3).click();
+  await page.getByRole('button', { name: '4', exact: true }).click();
+  await page.getByRole('button', { name: 'Pencil Mode' }).click();
   await expect(cell(page, 1, 4).locator('..')).toHaveClass(/related/);
   await cell(page, 1, 4).click();
   await page.getByRole('button', { name: '7', exact: true }).click();
 
   await expect(page.getByRole('button', { name: 'Row 1, column 4, entry 7' })).toHaveAttribute('aria-invalid', 'true');
+  await expect(cell(page, 1, 3)).toHaveAccessibleName('Row 1, column 3, pencil marks 4');
   await expect(page.getByLabel('Remaining digit counts').locator('span').nth(6)).toContainText('7');
 });

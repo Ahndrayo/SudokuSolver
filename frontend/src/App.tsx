@@ -16,6 +16,23 @@ const arrowDirections = new Map([
   ['ArrowRight', [0, 1]],
 ]);
 
+type BoardState = { entries: number[]; marks: number[][] };
+
+function isRelatedCell(first: number, second: number) {
+  return Math.floor(first / size) === Math.floor(second / size)
+    || first % size === second % size;
+}
+
+function isInSameBox(first: number, second: number) {
+  return Math.floor(Math.floor(first / size) / 3) === Math.floor(Math.floor(second / size) / 3)
+    && Math.floor((first % size) / 3) === Math.floor((second % size) / 3);
+}
+
+function hasConflict(index: number, value: number, values: number[]) {
+  return value > 0 && values.some((other, otherIndex) => otherIndex !== index
+    && other === value && (isRelatedCell(index, otherIndex) || isInSameBox(index, otherIndex)));
+}
+
 export function App() {
   const [playing, setPlaying] = useState(false);
 
@@ -57,7 +74,6 @@ export function App() {
 }
 
 function Game() {
-  type BoardState = { entries: number[]; marks: number[][] };
   const [boardState, setBoardState] = useState<BoardState>(() => ({
     entries: clues.map(() => 0), marks: clues.map(() => []),
   }));
@@ -157,12 +173,12 @@ function Game() {
                 const label = clue ? `clue ${clue}` : revealed ? `solution digit ${value}` : entry ? `entry ${entry}` : cellMarks.length ? `pencil marks ${cellMarks.join(', ')}` : 'empty';
                 const contents = label;
                 const result = !finished && checked ? results[index] : undefined;
-                const conflict = Boolean(value) && currentValues.some((other, otherIndex) => otherIndex !== index && other === value && (Math.floor(otherIndex / size) === rowIndex || otherIndex % size === column || Math.floor(Math.floor(otherIndex / size) / 3) === Math.floor(rowIndex / 3) && Math.floor((otherIndex % size) / 3) === Math.floor(column / 3)));
+                const conflict = hasConflict(index, value, currentValues);
                 const selectedValue = clues[selected] || entries[selected];
                 const sameDigit = selected !== index && selectedValue === value && Boolean(value);
 
                 return (
-                  <div className={`square${Math.floor(selected / size) === rowIndex || selected % size === column ? ' related' : ''}${conflict ? ' conflict' : ''}${sameDigit ? ' same-digit' : ''}`} role="gridcell" aria-selected={index === selected} aria-readonly={finished || Boolean(clue)} key={column}>
+                  <div className={`square${isRelatedCell(selected, index) ? ' related' : ''}${conflict ? ' conflict' : ''}${sameDigit ? ' same-digit' : ''}`} role="gridcell" aria-selected={index === selected} aria-readonly={finished || Boolean(clue)} key={column}>
                     <button
                       className={clue ? 'clue' : 'entry'}
                       type="button"
