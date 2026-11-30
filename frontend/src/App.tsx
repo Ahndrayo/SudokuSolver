@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import easyPuzzles from './puzzles/easy.json';
 import mediumPuzzles from './puzzles/medium.json';
 import hardPuzzles from './puzzles/hard.json';
+import expertPuzzles from './puzzles/expert.json';
 import { CustomEditor } from './CustomEditor';
 import type { SolverWorkerRequest, SolverWorkerResponse } from './customSolver.worker';
 import { isValidCompletedBoard } from './solver';
@@ -76,6 +77,7 @@ export function App() {
       Easy: easyPuzzles as Puzzle[],
       Medium: mediumPuzzles as Puzzle[],
       Hard: hardPuzzles as Puzzle[],
+      Expert: expertPuzzles as Puzzle[],
     };
     const pool = poolByDifficulty[difficulty] ?? (easyPuzzles as Puzzle[]);
     const puzzle = selectPuzzleFromPool(pool, difficulty, history);
@@ -187,6 +189,9 @@ export function App() {
             </button>
             <button className="difficulty-card" type="button" onClick={() => requestNewGame('Hard')}>
               Hard <span aria-hidden="true">→</span>
+            </button>
+            <button className="difficulty-card" type="button" onClick={() => requestNewGame('Expert')}>
+              Expert <span aria-hidden="true">→</span>
             </button>
             <button className="difficulty-card" type="button" onClick={() => setCustomMode(true)}>
               Custom Puzzle <span aria-hidden="true">→</span>

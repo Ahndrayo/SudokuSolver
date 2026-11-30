@@ -14,6 +14,7 @@ CLUE_RANGES: dict[str, tuple[int, int]] = {
     "Easy": (36, 45),
     "Medium": (28, 35),
     "Hard": (22, 27),
+    "Expert": (17, 24),
 }
 
 
@@ -123,9 +124,9 @@ def generate_batch(
             if _count_solutions_up_to_two(clue_grid) != 1:
                 clue_grid[r][c] = saved
                 continue
-            if target_difficulty == "Hard" and clue_count - 1 <= high_clues:
+            if target_difficulty in ("Hard", "Expert") and clue_count - 1 <= high_clues:
                 rating = rate_puzzle(clue_grid)
-                if rating == "Hard":
+                if rating == target_difficulty:
                     clue_count -= 1
                     last_acceptable = ([row[:] for row in clue_grid], clue_count)
                 elif last_acceptable is not None and rating is None:
@@ -135,7 +136,7 @@ def generate_batch(
             else:
                 clue_count -= 1
 
-        if target_difficulty == "Hard" and last_acceptable is not None and rate_puzzle(clue_grid) != "Hard":
+        if target_difficulty in ("Hard", "Expert") and last_acceptable is not None and rate_puzzle(clue_grid) != target_difficulty:
             clue_grid, clue_count = last_acceptable
 
         if not (low_clues <= clue_count <= high_clues):

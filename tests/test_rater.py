@@ -12,6 +12,11 @@ from rater import (
     apply_naked_triples,
     apply_pointing,
     apply_x_wing,
+    apply_swordfish,
+    apply_xy_wing,
+    apply_simple_coloring,
+    apply_xy_chain,
+    solve_with_expert,
     rate_puzzle,
     solve_with_hard,
 )
@@ -212,3 +217,88 @@ def test_x_wing_eliminates_candidates_in_rows():
     assert 6 not in candidates[(6, 0)]
     assert 6 in candidates[(1, 2)]
     assert 6 in candidates[(6, 7)]
+
+
+def test_swordfish_eliminates_candidates_in_columns():
+    # Digit 4 in rows 0, 3, 6 only appears in columns 1, 4, 7.
+    candidates: dict[tuple[int, int], set[int]] = {
+        (r, c): {1, 2, 3} for r in range(9) for c in range(9)
+    }
+    for r, cols in [(0, (1, 4)), (3, (4, 7)), (6, (1, 7))]:
+        for c in cols:
+            candidates[(r, c)] = {1, 4}
+    candidates[(2, 1)] = {2, 4}
+    candidates[(5, 4)] = {3, 4}
+    candidates[(8, 7)] = {1, 4}
+
+    changed = apply_swordfish(candidates)
+    assert changed is True
+    assert 4 not in candidates[(2, 1)]
+    assert 4 not in candidates[(5, 4)]
+    assert 4 not in candidates[(8, 7)]
+    assert 4 in candidates[(0, 1)]
+
+
+def test_xy_wing_eliminates_shared_wing_candidate():
+    # Pivot (0, 0)={1, 2}; wing1 (0, 5)={1, 3}; wing2 (4, 0)={2, 3}.
+    # Target (4, 5) sees both wings and has 3 -> 3 is eliminated.
+    candidates: dict[tuple[int, int], set[int]] = {
+        (r, c): {4, 5, 6} for r in range(9) for c in range(9)
+    }
+    candidates[(0, 0)] = {1, 2}
+    candidates[(0, 5)] = {1, 3}
+    candidates[(4, 0)] = {2, 3}
+    candidates[(4, 5)] = {3, 4}
+
+    changed = apply_xy_wing(candidates)
+    assert changed is True
+    assert 3 not in candidates[(4, 5)]
+    assert 3 in candidates[(0, 5)]
+    assert 3 in candidates[(4, 0)]
+
+
+def test_simple_coloring_eliminates_cell_seeing_both_colors():
+    # Conjugate chain for digit 7:
+    # (0, 0) [color 0] --row0-- (0, 4) [color 1] --col4-- (5, 4) [color 0]
+    # Uncolored cell (5, 0) sees (0, 0) [color 0] and (5, 4) [color 0]? Wait:
+    # (0, 4) is color 1, (5, 0) does not see (0, 4). Let's make (5, 0) see (0, 0) [color 0]
+    # and (5, 4) [color 0] -> no, need one color 0 and one color 1!
+    # So (0, 0) [0] --row0-- (0, 4) [1]; (0, 4) [1] --col4-- (5, 4) [0]; (5, 4) [0] --row5-- (5, 1) [1]
+    # Wait: (0, 1) sees (0, 0) [0] and (5, 1) [1], wait (0, 1) is in row 0 so row 0 wouldn't be conjugate!
+    # Instead: (0, 0) [0] --col0-- (5, 0) [1] --row5-- (5, 4) [0]
+    # Then (0, 4) sees (0, 0) [0] and (5, 4) [0] -> same color.
+    # Let's add (5, 4) [0] --col4-- (2, 4) [1]. Now (0, 4) is in col 4, so col 4 wouldn't be conjugate.
+    # Use box! (0, 0) [0] --row0-- (0, 4) [1] --box1-- (1, 5) [0].
+    # Cell (1, 0) sees (0, 0) [0] (same col) and (1, 5) [0]? No, need opposite colors:
+    # (0, 0) [0] --col0-- (3, 0) [1] --box3-- (4, 1) [0] --row4-- (4, 5) [1].
+    # Cell (0, 5) sees (0, 0) [0] (row 0) and (4, 5) [1] (col 5), and is in neither conjugate unit!
+    candidates: dict[tuple[int, int], set[int]] = {
+        (r, c): {1, 2, 3} for r in range(9) for c in range(9)
+    }
+    candidates[(0, 0)] = {1, 7}
+    candidates[(3, 0)] = {1, 7}
+    candidates[(4, 1)] = {1, 7}
+    candidates[(4, 5)] = {1, 7}
+    candidates[(0, 5)] = {2, 7}
+
+    changed = apply_simple_coloring(candidates)
+    assert changed is True
+    assert 7 not in candidates[(0, 5)]
+
+
+def test_xy_chain_eliminates_target_digit():
+    # Chain for target 9:
+    # (0, 0)={9, 1} --row0-- (0, 3)={1, 2} --col3-- (4, 3)={2, 3} --row4-- (4, 7)={3, 9}
+    # Cell (0, 7) sees (0, 0) and (4, 7), so 9 is eliminated from (0, 7).
+    candidates: dict[tuple[int, int], set[int]] = {
+        (r, c): {4, 5, 6} for r in range(9) for c in range(9)
+    }
+    candidates[(0, 0)] = {9, 1}
+    candidates[(0, 3)] = {1, 2}
+    candidates[(4, 3)] = {2, 3}
+    candidates[(4, 7)] = {3, 9}
+    candidates[(0, 7)] = {9, 4}
+
+    changed = apply_xy_chain(candidates)
+    assert changed is True
+    assert 9 not in candidates[(0, 7)]
