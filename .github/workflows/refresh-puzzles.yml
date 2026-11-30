@@ -1,0 +1,81 @@
+name: Refresh Verified Puzzle Batches
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: Number of Easy puzzles to generate and verify
+        required: false
+        default: "5"
+        type: string
+      seed:
+        description: RNG seed for batch generation
+        required: false
+        default: "42"
+        type: string
+  schedule:
+    # Weekly on Monday at 02:00 UTC
+    - cron: "0 2 * * 1"
+
+jobs:
+  refresh-easy-batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Generate, validate, and safely promote Easy batch
+        id: refresh
+        run: |
+          COUNT="${{ github.event.inputs.count || '5' }}"
+          SEED="${{ github.event.inputs.seed || '42' }}"
+          python batch_refresh.py \
+            --difficulty Easy \
+            --count "$COUNT" \
+            --seed "$SEED" \
+            --output frontend/src/puzzles/easy.json | tee refresh_report.json
+
+      - name: Publish refresh metrics to job summary
+        if: always()
+        run: |
+          if [ -f refresh_report.json ]; then
+            echo "### Easy Batch Refresh Metrics" >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat refresh_report.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build static frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Upload verified Easy batch and static frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-easy-app
+          path: |
+            frontend/src/puzzles/easy.json
+            frontend/dist/
+          if-no-files-found: error
