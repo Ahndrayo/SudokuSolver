@@ -282,6 +282,163 @@ def apply_x_wing(candidates: CandidateMap) -> bool:
     return changed
 
 
+def _apply_swordfish_axis(candidates: CandidateMap, by_row: bool) -> bool:
+    """Apply Swordfish along rows (by_row=True) or columns (by_row=False)."""
+    changed = False
+    for digit in range(1, 10):
+        lines: list[tuple[int, set[int]]] = []
+        for idx in range(9):
+            others = {
+                other
+                for other in range(9)
+                if digit in candidates.get((idx, other) if by_row else (other, idx), ())
+            }
+            if 2 <= len(others) <= 3:
+                lines.append((idx, others))
+        for (i1, s1), (i2, s2), (i3, s3) in combinations(lines, 3):
+            union = s1 | s2 | s3
+            if len(union) != 3:
+                continue
+            keep = {i1, i2, i3}
+            for idx in range(9):
+                if idx in keep:
+                    continue
+                for other in union:
+                    cell = (idx, other) if by_row else (other, idx)
+                    if cell in candidates and digit in candidates[cell]:
+                        candidates[cell].discard(digit)
+                        changed = True
+    return changed
+
+
+def apply_swordfish(candidates: CandidateMap) -> bool:
+    """Eliminate candidates via Swordfish in rows and columns."""
+    return _apply_swordfish_axis(candidates, True) or _apply_swordfish_axis(candidates, False)
+
+
+def apply_xy_wing(candidates: CandidateMap) -> bool:
+    """Eliminate candidates via XY-Wing (bivalue pivot + two bivalue wings)."""
+    bivalue = [cell for cell, cands in candidates.items() if len(cands) == 2]
+    bivalue_set = set(bivalue)
+    changed = False
+    for pivot in bivalue:
+        if len(candidates[pivot]) != 2:
+            continue
+        x, y = tuple(candidates[pivot])
+        peers = _PEERS[pivot] & bivalue_set
+        wings_x: list[tuple[tuple[int, int], int]] = []
+        wings_y: list[tuple[tuple[int, int], int]] = []
+        for w in peers:
+            cands = candidates[w]
+            if x in cands and y not in cands:
+                z = next(d for d in cands if d != x)
+                wings_x.append((w, z))
+            elif y in cands and x not in cands:
+                z = next(d for d in cands if d != y)
+                wings_y.append((w, z))
+        for w1, z1 in wings_x:
+            for w2, z2 in wings_y:
+                if z1 != z2:
+                    continue
+                for target in _PEERS[w1] & _PEERS[w2]:
+                    if target in (pivot, w1, w2):
+                        continue
+                    if target in candidates and z1 in candidates[target]:
+                        candidates[target].discard(z1)
+                        changed = True
+    return changed
+
+
+def apply_simple_coloring(candidates: CandidateMap) -> bool:
+    """Eliminate candidates via Simple Coloring (conjugate-pair 2-coloring)."""
+    changed = False
+    for digit in range(1, 10):
+        adj: dict[tuple[int, int], set[tuple[int, int]]] = {}
+        for unit in _ALL_UNITS:
+            cells = [c for c in unit if c in candidates and digit in candidates[c]]
+            if len(cells) == 2:
+                a, b = cells
+                adj.setdefault(a, set()).add(b)
+                adj.setdefault(b, set()).add(a)
+        if not adj:
+            continue
+
+        visited: set[tuple[int, int]] = set()
+        for start in adj:
+            if start in visited:
+                continue
+            color_of: dict[tuple[int, int], int] = {start: 0}
+            queue = [start]
+            visited.add(start)
+            while queue:
+                curr = queue.pop()
+                next_color = 1 - color_of[curr]
+                for nxt in adj[curr]:
+                    if nxt not in visited:
+                        visited.add(nxt)
+                        color_of[nxt] = next_color
+                        queue.append(nxt)
+
+            groups = (
+                [c for c, col in color_of.items() if col == 0],
+                [c for c, col in color_of.items() if col == 1],
+            )
+            # Rule 1: Color Trap (two cells of same color see each other -> that color is false)
+            for group in groups:
+                if any(b in _PEERS[a] for a, b in combinations(group, 2)):
+                    for cell in group:
+                        if cell in candidates and digit in candidates[cell]:
+                            candidates[cell].discard(digit)
+                            changed = True
+
+            # Rule 2: Color Wrap (uncolored cell sees both colors -> eliminate digit)
+            set0, set1 = set(groups[0]), set(groups[1])
+            for cell, cands in candidates.items():
+                if cell in color_of or digit not in cands:
+                    continue
+                if (_PEERS[cell] & set0) and (_PEERS[cell] & set1):
+                    cands.discard(digit)
+                    changed = True
+    return changed
+
+
+def apply_xy_chain(candidates: CandidateMap, max_len: int = 8) -> bool:
+    """Eliminate candidates via XY-Chain over bivalue cells."""
+    bivalue = {cell: tuple(cands) for cell, cands in candidates.items() if len(cands) == 2}
+    if len(bivalue) < 4:
+        return False
+    changed = False
+
+    for start, (d0, d1) in bivalue.items():
+        for target_digit, next_digit in ((d0, d1), (d1, d0)):
+            # DFS stack: (current_cell, outgoing_digit, path_set)
+            stack: list[tuple[tuple[int, int], int, frozenset[tuple[int, int]]]] = [
+                (start, next_digit, frozenset((start,)))
+            ]
+            while stack:
+                curr, needed, path = stack.pop()
+                if len(path) >= max_len:
+                    continue
+                for nxt in _PEERS[curr]:
+                    if nxt not in bivalue or nxt in path:
+                        continue
+                    a, b = bivalue[nxt]
+                    if a == needed:
+                        out = b
+                    elif b == needed:
+                        out = a
+                    else:
+                        continue
+                    new_path = path | {nxt}
+                    if out == target_digit and len(new_path) >= 4:
+                        for cell in _PEERS[start] & _PEERS[nxt]:
+                            if cell not in new_path and cell in candidates and target_digit in candidates[cell]:
+                                candidates[cell].discard(target_digit)
+                                changed = True
+                    stack.append((nxt, out, new_path))
+    return changed
+
+
 def solve_with_easy(grid: Grid) -> bool:
     """Return True if the puzzle solves completely using only Naked and Hidden Singles."""
     state = _init_state(grid)
@@ -349,12 +506,51 @@ def solve_with_hard(grid: Grid) -> bool:
     return True
 
 
-def rate_puzzle(grid: Grid) -> Literal["Easy", "Medium", "Hard"] | None:
-    """Rate a puzzle as 'Easy', 'Medium', 'Hard', or None if none of the tiers can finish it."""
+def solve_with_expert(grid: Grid) -> bool:
+    """Return True if the puzzle solves completely using Easy + Medium + Hard + Expert techniques."""
+    state = _init_state(grid)
+    if state is None:
+        return False
+    board, candidates = state
+    while candidates:
+        if _apply_naked_singles(board, candidates):
+            continue
+        if _apply_hidden_singles(board, candidates):
+            continue
+        if apply_pointing(candidates):
+            continue
+        if apply_claiming(candidates):
+            continue
+        if apply_naked_pairs(candidates):
+            continue
+        if apply_hidden_pairs(candidates):
+            continue
+        if apply_naked_triples(candidates):
+            continue
+        if apply_hidden_triples(candidates):
+            continue
+        if apply_x_wing(candidates):
+            continue
+        if apply_swordfish(candidates):
+            continue
+        if apply_xy_wing(candidates):
+            continue
+        if apply_simple_coloring(candidates):
+            continue
+        if apply_xy_chain(candidates):
+            continue
+        return False
+    return True
+
+
+def rate_puzzle(grid: Grid) -> Literal["Easy", "Medium", "Hard", "Expert"] | None:
+    """Rate a puzzle as 'Easy', 'Medium', 'Hard', 'Expert', or None if none of the tiers can finish it."""
     if solve_with_easy(grid):
         return "Easy"
     if solve_with_medium(grid):
         return "Medium"
     if solve_with_hard(grid):
         return "Hard"
+    if solve_with_expert(grid):
+        return "Expert"
     return None
