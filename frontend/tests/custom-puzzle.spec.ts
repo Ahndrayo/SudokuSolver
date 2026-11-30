@@ -349,3 +349,44 @@ test('Save Puzzle rejects zero or multiple solutions and Play Without Saving lea
   await page.getByRole('button', { name: /Home/ }).click();
   await expect(page.getByRole('heading', { name: 'My Puzzles' })).toHaveCount(0);
 });
+
+test('Suggest a Fix verifies edits, leaves clues unchanged on dismiss, invalidates on edit, and re-checks on apply', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  // Create a duplicate conflict: 5 at R1C1 and 5 at R1C2
+  await cell(page, 1, 1).click();
+  await page.keyboard.press('5');
+  await cell(page, 1, 2).click();
+  await page.keyboard.press('5');
+  await expect(page.getByRole('status')).toContainText('No solution');
+
+  // Request Suggest a Fix -> shows verified suggestion, clues unchanged
+  await page.getByRole('button', { name: 'Suggest a Fix' }).click();
+  const suggestionsRegion = page.getByRole('region', { name: 'Fix suggestions' });
+  await expect(suggestionsRegion).toBeVisible();
+  await expect(suggestionsRegion).toContainText('Multiple solutions');
+  await expect(cell(page, 1, 1)).toHaveText('5');
+  await expect(cell(page, 1, 2)).toHaveText('5');
+
+  // Dismiss leaves clues unchanged
+  await suggestionsRegion.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(suggestionsRegion).toHaveCount(0);
+  await expect(cell(page, 1, 1)).toHaveText('5');
+  await expect(cell(page, 1, 2)).toHaveText('5');
+
+  // Request again, then edit a clue -> invalidates suggestions
+  await page.getByRole('button', { name: 'Suggest a Fix' }).click();
+  await expect(suggestionsRegion).toBeVisible();
+  await cell(page, 1, 3).click();
+  await page.keyboard.press('4');
+  await expect(suggestionsRegion).toHaveCount(0);
+
+  // Request again and Apply -> updates board and re-checks Solution Status
+  await expect(page.getByRole('status')).toContainText('No solution');
+  await page.getByRole('button', { name: 'Suggest a Fix' }).click();
+  await expect(suggestionsRegion).toBeVisible();
+  await suggestionsRegion.getByRole('button', { name: 'Apply' }).first().click();
+  await expect(suggestionsRegion).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('Multiple solutions');
+});
