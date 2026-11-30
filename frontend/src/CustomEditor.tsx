@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { analyzeBoard, type SolutionStatus } from './solver';
+import { analyzeBoard, suggestFixes, type SolutionStatus, type VerifiedFixSuggestion } from './solver';
 import type { SolverWorkerResponse } from './customSolver.worker';
 
 const SIZE = 9;
@@ -43,6 +43,7 @@ export function CustomEditor({
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState<SolutionStatus>('multiple');
   const [checking, setChecking] = useState(false);
+  const [suggestions, setSuggestions] = useState<VerifiedFixSuggestion[] | null>(null);
   const cellButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const workerRef = useRef<Worker | null>(null);
   const latestRequestIdRef = useRef(0);
@@ -67,6 +68,7 @@ export function CustomEditor({
   }, []);
 
   useEffect(() => {
+    setSuggestions(null);
     const requestId = ++latestRequestIdRef.current;
     setChecking(true);
     const timer = window.setTimeout(() => {
@@ -134,6 +136,22 @@ export function CustomEditor({
       return;
     }
     onSave(clues, result.solution);
+  }
+
+  function handleSuggestFix() {
+    if (status === 'one') return;
+    setSuggestions(suggestFixes(clues));
+  }
+
+  function handleApplySuggestion(suggestion: VerifiedFixSuggestion) {
+    setClues((prev) => {
+      const next = [...prev];
+      for (const edit of suggestion.edits) {
+        next[edit.index] = edit.to;
+      }
+      return next;
+    });
+    setSuggestions(null);
   }
 
   return (
@@ -223,11 +241,52 @@ export function CustomEditor({
             <button
               type="button"
               className="secondary-button"
+              onClick={handleSuggestFix}
+              disabled={checking || status === 'one'}
+            >
+              Suggest a Fix
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
               onClick={() => setClues(Array(SIZE * SIZE).fill(0))}
             >
               Clear Board
             </button>
           </div>
+
+          {suggestions !== null && (
+            <section className="fix-suggestions" aria-label="Fix suggestions">
+              {suggestions.length === 0 ? (
+                <p>No verified fix found.</p>
+              ) : (
+                <ul className="fix-suggestions-list">
+                  {suggestions.map((suggestion, idx) => (
+                    <li key={idx} className="fix-suggestion-item">
+                      <span>{suggestion.description}</span>
+                      <span className="fix-suggestion-status">
+                        {STATUS_LABELS[suggestion.resultingStatus]}
+                      </span>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => handleApplySuggestion(suggestion)}
+                      >
+                        Apply
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setSuggestions(null)}
+              >
+                Dismiss
+              </button>
+            </section>
+          )}
         </div>
       </div>
     </main>
