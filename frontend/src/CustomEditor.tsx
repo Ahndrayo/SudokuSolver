@@ -34,8 +34,10 @@ const STATUS_LABELS: Record<SolutionStatus, string> = {
 
 export function CustomEditor({
   onPlay,
+  onSave,
 }: {
   onPlay: (clues: number[], solution: number[]) => void;
+  onSave: (clues: number[], solution: number[]) => void;
 }) {
   const [clues, setClues] = useState<number[]>(() => Array(SIZE * SIZE).fill(0));
   const [selected, setSelected] = useState(0);
@@ -124,6 +126,16 @@ export function CustomEditor({
     onPlay(clues, result.solution);
   }
 
+  function handleSavePuzzle() {
+    const result = analyzeBoard(clues);
+    setStatus(result.status);
+    setChecking(false);
+    if (result.status !== 'one' || !result.solution) {
+      return;
+    }
+    onSave(clues, result.solution);
+  }
+
   return (
     <main className="game custom-editor">
       <div className="game-header">
@@ -194,6 +206,13 @@ export function CustomEditor({
           </div>
 
           <div className="action-row">
+            <button
+              type="button"
+              className="difficulty-card"
+              onClick={handleSavePuzzle}
+            >
+              Save Puzzle
+            </button>
             <button
               type="button"
               className="difficulty-card"

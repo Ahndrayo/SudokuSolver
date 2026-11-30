@@ -288,3 +288,64 @@ test('Reveal asks before replacing incompatible entries on ambiguous and unique 
   await expect(page.getByRole('status')).toContainText('Solution revealed.');
   await expect(gameCell(page, 1, 1)).toHaveText('1');
 });
+
+test('Save Puzzle saves a unique board to My Puzzles and replays after reload', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  const uniqueClues = [
+    '023456789',
+    '456789123',
+    '789123456',
+    '214365897',
+    '365897214',
+    '897214365',
+    '531642978',
+    '642978531',
+    '978531642',
+  ];
+  await enterBoard(page, uniqueClues);
+
+  await page.getByRole('button', { name: 'Save Puzzle' }).click();
+
+  await expect(page.getByRole('heading', { name: 'My Puzzles' })).toBeVisible();
+  const savedCard = page.getByRole('button', { name: /Custom Puzzle 1/i });
+  await expect(savedCard).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'My Puzzles' })).toBeVisible();
+  await page.getByRole('button', { name: /Custom Puzzle 1/i }).click();
+
+  await expect(page.getByRole('grid', { name: 'Sudoku board' })).toBeVisible();
+  await expect(gameCell(page, 1, 1)).toHaveText('');
+  await expect(gameCell(page, 1, 2)).toHaveText('2');
+});
+
+test('Save Puzzle rejects zero or multiple solutions and Play Without Saving leaves My Puzzles unchanged', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Custom Puzzle' }).click();
+
+  // Multiple solutions (empty board) -> rejected with Multiple solutions, clues stay editable
+  await page.getByRole('button', { name: 'Save Puzzle' }).click();
+  await expect(page.getByRole('status')).toContainText('Multiple solutions');
+  await expect(page.getByRole('grid', { name: 'Custom Sudoku board' })).toBeVisible();
+
+  // Zero solutions (conflict) -> rejected immediately even if check is pending, clues stay editable
+  await cell(page, 1, 1).click();
+  await page.keyboard.press('5');
+  await cell(page, 1, 2).click();
+  await page.keyboard.press('5');
+  await page.getByRole('button', { name: 'Save Puzzle' }).click();
+  await expect(page.getByRole('status')).toContainText('No solution');
+  await expect(cell(page, 1, 1)).toHaveText('5');
+  await expect(cell(page, 1, 2)).toHaveText('5');
+
+  // Fix conflict so board is solvable (multiple solutions) and Play Without Saving
+  await cell(page, 1, 2).click();
+  await page.keyboard.press('6');
+  await page.getByRole('button', { name: 'Play Without Saving' }).click();
+  await expect(page.getByRole('grid', { name: 'Sudoku board' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Home/ }).click();
+  await expect(page.getByRole('heading', { name: 'My Puzzles' })).toHaveCount(0);
+});
