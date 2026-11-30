@@ -16,6 +16,29 @@ export type PuzzleHistory = Record<string, string[]>;
 
 const GAME_STORAGE_KEY = 'sudoku:game-in-progress';
 const HISTORY_STORAGE_KEY = 'sudoku:puzzle-history';
+const CUSTOM_PUZZLES_STORAGE_KEY = 'sudoku:custom-puzzles';
+
+export function loadCustomPuzzles(): Puzzle[] {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_PUZZLES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomPuzzle(puzzle: Puzzle): Puzzle[] {
+  const existing = loadCustomPuzzles();
+  const next = [...existing, puzzle];
+  try {
+    window.localStorage.setItem(CUSTOM_PUZZLES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota or access errors.
+  }
+  return next;
+}
 
 export function loadGameInProgress(): GameInProgress | null {
   try {

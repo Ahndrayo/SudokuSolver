@@ -5,9 +5,11 @@ import type { SolverWorkerRequest, SolverWorkerResponse } from './customSolver.w
 import { isValidCompletedBoard } from './solver';
 import {
   formatElapsedTime,
+  loadCustomPuzzles,
   loadGameInProgress,
   loadPuzzleHistory,
   recordOpenedPuzzle,
+  saveCustomPuzzle,
   saveGameInProgress,
   savePuzzleHistory,
   selectPuzzleFromPool,
@@ -54,6 +56,7 @@ export function App() {
   const [activeGame, setActiveGame] = useState<GameInProgress | null>(null);
   const [customMode, setCustomMode] = useState(false);
   const [savedGame, setSavedGame] = useState<GameInProgress | null>(() => loadGameInProgress());
+  const [customPuzzles, setCustomPuzzles] = useState<Puzzle[]>(() => loadCustomPuzzles());
   const [pendingDifficulty, setPendingDifficulty] = useState<string | null>(null);
 
   function requestNewGame(difficulty: string) {
@@ -111,6 +114,30 @@ export function App() {
     setActiveGame(freshGame);
   }
 
+  function saveCustomGame(clues: number[], solution: number[]) {
+    const toRows = (arr: number[]) =>
+      Array.from({ length: size }, (_, r) => arr.slice(r * size, (r + 1) * size).join(''));
+    const puzzle: Puzzle = {
+      id: `custom-${Date.now()}`,
+      difficulty: 'Custom',
+      clues: toRows(clues),
+      solution: toRows(solution),
+    };
+    setCustomPuzzles(saveCustomPuzzle(puzzle));
+    setCustomMode(false);
+  }
+
+  function startSavedCustomPuzzle(puzzle: Puzzle) {
+    const clues = puzzle.clues.flatMap((row) => Array.from(row, Number));
+    const freshGame: GameInProgress = {
+      puzzle,
+      entries: clues.map(() => 0),
+      marks: clues.map(() => []),
+      elapsedSeconds: 0,
+    };
+    setActiveGame(freshGame);
+  }
+
   function goHome() {
     setSavedGame(loadGameInProgress());
     setActiveGame(null);
@@ -133,7 +160,7 @@ export function App() {
       {activeGame ? (
         <Game key={activeGame.puzzle.id + ':' + activeGame.elapsedSeconds} initialGame={activeGame} />
       ) : customMode ? (
-        <CustomEditor onPlay={startCustomGame} />
+        <CustomEditor onPlay={startCustomGame} onSave={saveCustomGame} />
       ) : (
         <main className="home">
           <div>
@@ -150,6 +177,21 @@ export function App() {
             <button className="difficulty-card" type="button" onClick={() => setCustomMode(true)}>
               Custom Puzzle <span aria-hidden="true">→</span>
             </button>
+            {customPuzzles.length > 0 && (
+              <section aria-label="My Puzzles">
+                <h2>My Puzzles</h2>
+                {customPuzzles.map((puzzle, index) => (
+                  <button
+                    key={puzzle.id}
+                    className="difficulty-card"
+                    type="button"
+                    onClick={() => startSavedCustomPuzzle(puzzle)}
+                  >
+                    {`Custom Puzzle ${index + 1}`} <span aria-hidden="true">→</span>
+                  </button>
+                ))}
+              </section>
+            )}
           </div>
           {pendingDifficulty && (
             <div className="confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
