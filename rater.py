@@ -204,6 +204,84 @@ def apply_hidden_pairs(candidates: CandidateMap) -> bool:
     return changed
 
 
+def apply_naked_triples(candidates: CandidateMap) -> bool:
+    """Eliminate triple digits from other cells in a unit when three cells share at most three digits."""
+    changed = False
+    for unit in _ALL_UNITS:
+        triple_candidates = [
+            cell for cell in unit if cell in candidates and 2 <= len(candidates[cell]) <= 3
+        ]
+        for c1, c2, c3 in combinations(triple_candidates, 3):
+            triple_digits = candidates[c1] | candidates[c2] | candidates[c3]
+            if len(triple_digits) == 3:
+                triple_cells = {c1, c2, c3}
+                for other in unit:
+                    if other not in triple_cells and other in candidates:
+                        before = len(candidates[other])
+                        candidates[other] -= triple_digits
+                        if len(candidates[other]) < before:
+                            changed = True
+    return changed
+
+
+def apply_hidden_triples(candidates: CandidateMap) -> bool:
+    """Eliminate other candidates from three cells that exclusively hold three digits in a unit."""
+    changed = False
+    for unit in _ALL_UNITS:
+        digit_cells: dict[int, list[tuple[int, int]]] = {}
+        for digit in range(1, 10):
+            cells = [cell for cell in unit if cell in candidates and digit in candidates[cell]]
+            if 2 <= len(cells) <= 3:
+                digit_cells[digit] = cells
+        for d1, d2, d3 in combinations(digit_cells.keys(), 3):
+            union_cells = set(digit_cells[d1]) | set(digit_cells[d2]) | set(digit_cells[d3])
+            if len(union_cells) == 3:
+                keep = {d1, d2, d3}
+                for cell in union_cells:
+                    if candidates[cell] - keep:
+                        candidates[cell] &= keep
+                        changed = True
+    return changed
+
+
+def apply_x_wing(candidates: CandidateMap) -> bool:
+    """Eliminate candidates using row-based and column-based X-Wing patterns."""
+    changed = False
+    for digit in range(1, 10):
+        # Row-based X-Wing: digit appears in exactly 2 columns in two different rows.
+        row_pairs: dict[tuple[int, int], list[int]] = {}
+        for r in range(9):
+            cols = [c for c in range(9) if (r, c) in candidates and digit in candidates[(r, c)]]
+            if len(cols) == 2:
+                row_pairs.setdefault((cols[0], cols[1]), []).append(r)
+        for (c1, c2), rows in row_pairs.items():
+            if len(rows) == 2:
+                r1, r2 = rows
+                for r in range(9):
+                    if r != r1 and r != r2:
+                        for c in (c1, c2):
+                            if (r, c) in candidates and digit in candidates[(r, c)]:
+                                candidates[(r, c)].discard(digit)
+                                changed = True
+
+        # Column-based X-Wing: digit appears in exactly 2 rows in two different columns.
+        col_pairs: dict[tuple[int, int], list[int]] = {}
+        for c in range(9):
+            rows = [r for r in range(9) if (r, c) in candidates and digit in candidates[(r, c)]]
+            if len(rows) == 2:
+                col_pairs.setdefault((rows[0], rows[1]), []).append(c)
+        for (r1, r2), cols in col_pairs.items():
+            if len(cols) == 2:
+                c1, c2 = cols
+                for c in range(9):
+                    if c != c1 and c != c2:
+                        for r in (r1, r2):
+                            if (r, c) in candidates and digit in candidates[(r, c)]:
+                                candidates[(r, c)].discard(digit)
+                                changed = True
+    return changed
+
+
 def solve_with_easy(grid: Grid) -> bool:
     """Return True if the puzzle solves completely using only Naked and Hidden Singles."""
     state = _init_state(grid)
@@ -242,10 +320,41 @@ def solve_with_medium(grid: Grid) -> bool:
     return True
 
 
-def rate_puzzle(grid: Grid) -> Literal["Easy", "Medium"] | None:
-    """Rate a puzzle as 'Easy', 'Medium', or None if neither tier can finish it."""
+def solve_with_hard(grid: Grid) -> bool:
+    """Return True if the puzzle solves completely using Easy + Medium + Hard techniques."""
+    state = _init_state(grid)
+    if state is None:
+        return False
+    board, candidates = state
+    while candidates:
+        if _apply_naked_singles(board, candidates):
+            continue
+        if _apply_hidden_singles(board, candidates):
+            continue
+        if apply_pointing(candidates):
+            continue
+        if apply_claiming(candidates):
+            continue
+        if apply_naked_pairs(candidates):
+            continue
+        if apply_hidden_pairs(candidates):
+            continue
+        if apply_naked_triples(candidates):
+            continue
+        if apply_hidden_triples(candidates):
+            continue
+        if apply_x_wing(candidates):
+            continue
+        return False
+    return True
+
+
+def rate_puzzle(grid: Grid) -> Literal["Easy", "Medium", "Hard"] | None:
+    """Rate a puzzle as 'Easy', 'Medium', 'Hard', or None if none of the tiers can finish it."""
     if solve_with_easy(grid):
         return "Easy"
     if solve_with_medium(grid):
         return "Medium"
+    if solve_with_hard(grid):
+        return "Hard"
     return None

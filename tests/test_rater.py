@@ -7,9 +7,13 @@ import pytest
 from rater import (
     apply_claiming,
     apply_hidden_pairs,
+    apply_hidden_triples,
     apply_naked_pairs,
+    apply_naked_triples,
     apply_pointing,
+    apply_x_wing,
     rate_puzzle,
+    solve_with_hard,
 )
 
 
@@ -126,3 +130,85 @@ def test_hidden_pairs_eliminates_other_candidates_from_pair_cells():
     assert changed is True
     assert candidates[(0, 0)] == {8, 9}
     assert candidates[(0, 1)] == {8, 9}
+
+
+def test_naked_triples_eliminates_from_unit():
+    # Row 0: (0, 0)={1, 2}, (0, 1)={2, 3}, (0, 2)={1, 3} form a naked triple {1, 2, 3}.
+    # (0, 3)={1, 2, 4, 5} -> 1 and 2 must be eliminated, leaving {4, 5}.
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {6, 7, 8}
+    candidates[(0, 0)] = {1, 2}
+    candidates[(0, 1)] = {2, 3}
+    candidates[(0, 2)] = {1, 3}
+    candidates[(0, 3)] = {1, 2, 4, 5}
+
+    changed = apply_naked_triples(candidates)
+    assert changed is True
+    assert candidates[(0, 3)] == {4, 5}
+    assert candidates[(0, 0)] == {1, 2}
+    assert candidates[(0, 1)] == {2, 3}
+    assert candidates[(0, 2)] == {1, 3}
+
+
+def test_hidden_triples_eliminates_other_candidates_from_triple_cells():
+    # Row 0: digits 7, 8, 9 only appear in (0, 0), (0, 1), (0, 2).
+    # Other candidates in those three cells must be eliminated.
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {1, 2, 3, 4, 5, 6}
+    candidates[(0, 0)] = {1, 7, 8}
+    candidates[(0, 1)] = {2, 8, 9}
+    candidates[(0, 2)] = {3, 7, 9}
+
+    changed = apply_hidden_triples(candidates)
+    assert changed is True
+    assert candidates[(0, 0)] == {7, 8}
+    assert candidates[(0, 1)] == {8, 9}
+    assert candidates[(0, 2)] == {7, 9}
+
+
+def test_x_wing_eliminates_candidates_in_columns():
+    # Digit 5 in rows 0 and 3 only appears in columns 1 and 4.
+    # Therefore 5 can be eliminated from all other rows in columns 1 and 4.
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {1, 2, 3}
+    candidates[(0, 1)] = {1, 5}
+    candidates[(0, 4)] = {2, 5}
+    candidates[(3, 1)] = {3, 5}
+    candidates[(3, 4)] = {1, 5}
+    candidates[(5, 1)] = {2, 5}
+    candidates[(7, 4)] = {3, 5}
+
+    changed = apply_x_wing(candidates)
+    assert changed is True
+    assert 5 not in candidates[(5, 1)]
+    assert 5 not in candidates[(7, 4)]
+    assert 5 in candidates[(0, 1)]
+    assert 5 in candidates[(3, 4)]
+
+
+def test_x_wing_eliminates_candidates_in_rows():
+    # Digit 6 in cols 2 and 7 only appears in rows 1 and 6.
+    # Therefore 6 can be eliminated from all other cols in rows 1 and 6.
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {1, 2, 3}
+    candidates[(1, 2)] = {1, 6}
+    candidates[(6, 2)] = {2, 6}
+    candidates[(1, 7)] = {3, 6}
+    candidates[(6, 7)] = {1, 6}
+    candidates[(1, 5)] = {2, 6}
+    candidates[(6, 0)] = {3, 6}
+
+    changed = apply_x_wing(candidates)
+    assert changed is True
+    assert 6 not in candidates[(1, 5)]
+    assert 6 not in candidates[(6, 0)]
+    assert 6 in candidates[(1, 2)]
+    assert 6 in candidates[(6, 7)]
