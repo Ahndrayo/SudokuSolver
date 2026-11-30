@@ -1,0 +1,128 @@
+"""Tests for the Sudoku difficulty rater (Easy and Medium techniques)."""
+
+from __future__ import annotations
+
+import pytest
+
+from rater import (
+    apply_claiming,
+    apply_hidden_pairs,
+    apply_naked_pairs,
+    apply_pointing,
+    rate_puzzle,
+)
+
+
+def parse_grid(rows: list[str]) -> list[list[int]]:
+    return [[int(ch) for ch in row] for row in rows]
+
+
+EASY_FIXTURE = parse_grid(
+    [
+        "530070000",
+        "600195000",
+        "098000060",
+        "800060003",
+        "400803001",
+        "700020006",
+        "060000280",
+        "000419005",
+        "000080079",
+    ]
+)
+
+# A classic Medium puzzle requiring pointing / claiming / pairs beyond singles.
+MEDIUM_FIXTURE = parse_grid(
+    [
+        "000260701",
+        "680070090",
+        "190004500",
+        "820100040",
+        "004602900",
+        "050003028",
+        "009300074",
+        "040050036",
+        "703018000",
+    ]
+)
+
+# Empty grid: neither Easy nor Medium can finish it.
+UNSOLVABLE_BY_TIER_FIXTURE = [[0] * 9 for _ in range(9)]
+
+
+def test_easy_fixture_rates_easy():
+    assert rate_puzzle(EASY_FIXTURE) == "Easy"
+
+
+def test_ineligible_puzzle_returns_none():
+    assert rate_puzzle(UNSOLVABLE_BY_TIER_FIXTURE) is None
+
+
+def test_pointing_eliminates_candidates_in_row():
+    # Box 0 (rows 0-2, cols 0-2): digit 1 only appears in row 0 (cols 0, 1).
+    # Therefore 1 can be eliminated from row 0 outside box 0 (e.g. (0, 3)).
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {2, 3, 4}
+    candidates[(0, 0)] = {1, 2}
+    candidates[(0, 1)] = {1, 3}
+    candidates[(0, 3)] = {1, 2, 4}
+
+    changed = apply_pointing(candidates)
+    assert changed is True
+    assert 1 not in candidates[(0, 3)]
+    assert 1 in candidates[(0, 0)]
+    assert 1 in candidates[(0, 1)]
+
+
+def test_claiming_eliminates_candidates_in_box():
+    # Row 0: digit 5 only appears in box 0 (cols 0, 2).
+    # Therefore 5 can be eliminated from the rest of box 0 (e.g. (1, 1)).
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {2, 3, 4}
+    candidates[(0, 0)] = {2, 5}
+    candidates[(0, 2)] = {3, 5}
+    candidates[(1, 1)] = {2, 4, 5}
+
+    changed = apply_claiming(candidates)
+    assert changed is True
+    assert 5 not in candidates[(1, 1)]
+    assert 5 in candidates[(0, 0)]
+    assert 5 in candidates[(0, 2)]
+
+
+def test_naked_pairs_eliminates_from_unit():
+    # Row 0: (0, 0) and (0, 1) both have {4, 7}.
+    # (0, 2) has {4, 7, 9} -> 4 and 7 must be eliminated, leaving {9}.
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {1, 2, 3}
+    candidates[(0, 0)] = {4, 7}
+    candidates[(0, 1)] = {4, 7}
+    candidates[(0, 2)] = {4, 7, 9}
+
+    changed = apply_naked_pairs(candidates)
+    assert changed is True
+    assert candidates[(0, 2)] == {9}
+    assert candidates[(0, 0)] == {4, 7}
+    assert candidates[(0, 1)] == {4, 7}
+
+
+def test_hidden_pairs_eliminates_other_candidates_from_pair_cells():
+    # Row 0: digits 8 and 9 only appear in (0, 0) and (0, 1).
+    # (0, 0) has {1, 2, 8, 9} and (0, 1) has {3, 8, 9} -> both become {8, 9}.
+    candidates: dict[tuple[int, int], set[int]] = {}
+    for r in range(9):
+        for c in range(9):
+            candidates[(r, c)] = {1, 2, 3, 4, 5, 6, 7}
+    candidates[(0, 0)] = {1, 2, 8, 9}
+    candidates[(0, 1)] = {3, 8, 9}
+
+    changed = apply_hidden_pairs(candidates)
+    assert changed is True
+    assert candidates[(0, 0)] == {8, 9}
+    assert candidates[(0, 1)] == {8, 9}

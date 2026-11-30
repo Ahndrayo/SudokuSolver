@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import easyPuzzles from './puzzles/easy.json';
+import mediumPuzzles from './puzzles/medium.json';
 import { CustomEditor } from './CustomEditor';
 import type { SolverWorkerRequest, SolverWorkerResponse } from './customSolver.worker';
 import { isValidCompletedBoard } from './solver';
@@ -70,7 +71,8 @@ export function App() {
   function startNewGame(difficulty: string) {
     setPendingDifficulty(null);
     const history = loadPuzzleHistory();
-    const puzzle = selectPuzzleFromPool(easyPuzzles as Puzzle[], difficulty, history);
+    const pool = difficulty === 'Medium' ? (mediumPuzzles as Puzzle[]) : (easyPuzzles as Puzzle[]);
+    const puzzle = selectPuzzleFromPool(pool, difficulty, history);
     if (!puzzle) return;
 
     const nextHistory = recordOpenedPuzzle(difficulty, puzzle.id, history);
@@ -173,6 +175,9 @@ export function App() {
             )}
             <button className="difficulty-card" type="button" onClick={() => requestNewGame('Easy')}>
               Easy <span aria-hidden="true">→</span>
+            </button>
+            <button className="difficulty-card" type="button" onClick={() => requestNewGame('Medium')}>
+              Medium <span aria-hidden="true">→</span>
             </button>
             <button className="difficulty-card" type="button" onClick={() => setCustomMode(true)}>
               Custom Puzzle <span aria-hidden="true">→</span>
