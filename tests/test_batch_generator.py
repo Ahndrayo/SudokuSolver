@@ -36,3 +36,20 @@ def test_generate_medium_batch_produces_certified_puzzles():
         assert low <= clue_count <= high
         assert rate_puzzle(clues) == "Medium"
         assert has_unique_solution(clues, solution)
+
+
+def test_generate_hard_batch_produces_certified_puzzles():
+    batch = generate_batch("Hard", count=1, seed=42)
+    assert len(batch) == 1
+
+    low, high = CLUE_RANGES["Hard"]
+    entry = batch[0]
+    assert entry["id"] == "hard-001"
+    assert entry["difficulty"] == "Hard"
+
+    clues = _to_grid(entry["clues"])
+    solution = _to_grid(entry["solution"])
+    clue_count = sum(v != 0 for row in clues for v in row)
+    assert low <= clue_count <= high
+    assert rate_puzzle(clues) == "Hard"
+    assert has_unique_solution(clues, solution)
